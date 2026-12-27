@@ -11,6 +11,9 @@ export interface SendEmailResponse {
   id: string;
 }
 
+// Below nginx's 10s proxy_read_timeout, so the caller still gets our answer.
+const REQUEST_TIMEOUT_MS = 8_000;
+
 export function sendEmail(payload: EmailPayload): Promise<SendEmailResponse> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload); // actual HTML content
@@ -20,6 +23,7 @@ export function sendEmail(payload: EmailPayload): Promise<SendEmailResponse> {
         hostname: 'api.resend.com',
         path: '/emails',
         method: 'POST',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         headers: {
           Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
           'Content-Type': 'application/json',
@@ -51,6 +55,7 @@ export function sendEmail(payload: EmailPayload): Promise<SendEmailResponse> {
           }
           chunks = [];
         });
+        res.on('error', reject); // connection lost mid-body: 'end' never comes
       }
     );
 

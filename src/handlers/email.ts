@@ -12,7 +12,8 @@ export async function emailHandler(req: http.IncomingMessage, res: http.ServerRe
     data = await readBody(req); // it is first line of defense against malicious payloads and malformed requests
   } catch (err) {
     console.error(`[${requestId}] Failed to read request body or parse JSON -> `, err instanceof Error ? err.message : err);
-    res.writeHead(404);
+    // The body may be unread, so this connection can't be reused.
+    res.writeHead(404, { Connection: 'close' });
     res.end();
     return;
   }
@@ -70,14 +71,12 @@ function readBody(req: http.IncomingMessage): Promise<ContactRequest> {
   return new Promise((resolve, reject) => {
     const contentType = (req.headers['content-type'] ?? '').trim();
     if (!/^application\/json\s*(?:;|$)/i.test(contentType)) { // only JSON bodies, charset parameter allowed
-      req.destroy(); // prevent further data events from being emitted
       reject(new Error(`Unsupported Content-Type: ${contentType || 'missing'}`));
       return;
     }
 
     const declaredLength = Number(req.headers['content-length']);
     if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) { // cheap reject before reading a single byte
-      req.destroy();
       reject(new Error(`Payload too large: ${declaredLength} bytes declared`));
       return;
     }
@@ -96,7 +95,7 @@ function readBody(req: http.IncomingMessage): Promise<ContactRequest> {
     req.on('data', (c: Buffer) => {
       received += c.length;
       if (received > MAX_BODY_BYTES) { // chunked/lying senders get caught here
-        req.destroy();
+        req.pause(); // stop reading; the 404 closes the connection
         settle(() => reject(new Error(`Payload too large, content-length lying: over ${MAX_BODY_BYTES} bytes`)));
         return;
       }

@@ -10,6 +10,11 @@ import https from 'https';
 const SIGNING_WINDOW_MS = 6 * 60 * 60 * 1000;
 const URL_VALIDITY_S = 12 * 60 * 60;
 
+// Total time for one storage call. Below nginx's 10s proxy_read_timeout, so we
+// give up (and free the socket) before nginx does.
+const REQUEST_TIMEOUT_MS = 8_000;
+const MAX_LIST_BYTES = 2 * 1024 * 1024; // a full 1000-key page is well under 1 MB
+
 export async function listObjects(galleryType: string): Promise<string[]> {
   const host = process.env.CLOUD_STORAGE_BUCKET_HOST!;
   const query = `list-type=2&prefix=${encodeURIComponent(`${galleryType}/full/`)}`;
@@ -17,7 +22,7 @@ export async function listObjects(galleryType: string): Promise<string[]> {
 
   const headers = signHeaders('GET', host, '/', query, {}, bodyHash);
 
-  const { status, body } = await httpsGet(host, `/?${query}`, headers);
+  const { status, body } = await httpsGet(host, `/?${query}`, headers, MAX_LIST_BYTES);
   if (status !== 200) throw new Error(`S3 listObjects failed: ${status} ${body.toString()}`);
 
   const xml = body.toString();
@@ -42,7 +47,7 @@ export async function getObjectRange(key: string, bytes = 10239): Promise<Buffer
     bodyHash,
   );
 
-  const { status, body } = await httpsGet(host, objPath, headers);
+  const { status, body } = await httpsGet(host, objPath, headers, bytes);
   if (status !== 200 && status !== 206) throw new Error(`S3 getObject failed: ${status}`);
   return body;
 }
@@ -158,12 +163,25 @@ function signHeaders(method: string, host: string, path: string, query: string, 
   };
 }
 
-function httpsGet(hostname: string, path: string, headers: Record<string, string>): Promise<{ status: number, body: Buffer }> {
+// maxBytes stops storage from filling our memory, e.g. by ignoring Range and
+// sending a whole photo.
+function httpsGet(hostname: string, path: string, headers: Record<string, string>, maxBytes: number): Promise<{ status: number, body: Buffer }> {
   return new Promise((resolve, reject) => {
-    const req = https.request({ hostname, path, method: 'GET', headers }, (res) => {
+    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const req = https.request({ hostname, path, method: 'GET', headers, signal }, (res) => {
       const chunks: Buffer[] = [];
-      res.on('data', (c: Buffer) => chunks.push(c));
+      let received = 0;
+      res.on('data', (c: Buffer) => {
+        received += c.length;
+        if (received > maxBytes) {
+          reject(new Error(`Storage response too large: over ${maxBytes} bytes`));
+          res.destroy();
+          return;
+        }
+        chunks.push(c);
+      });
       res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
+      res.on('error', reject); // connection lost mid-body: 'end' never comes
     });
     req.on('error', reject);
     req.end();
