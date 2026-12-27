@@ -15,7 +15,13 @@ export type ParseResult =
   | { status: 'ok'; value: ContactRequest }
   | { status: 'invalid'; errors: ValidationError[] }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Narrower than the RFC on purpose. The address ends up in Resend's `to` field,
+// where < > would be read as "Display Name <address>", and in a mailto: link,
+// where ? & % would add headers such as bcc.
+const EMAIL_RE = /^[\p{L}\p{N}._+'-]+@(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]{2,}$/u;
+// Control characters, plus invisible and text-direction characters that can
+// make a name or subject display as something other than what was sent.
+const INVISIBLE_CHARS = /[\p{Cc}\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069]/gu;
 const PHONE_ALLOWED_CHARS = /^[\d\s+\-().]{7,30}$/;
 
 export function validateContactForm(data: ContactRequest): ParseResult {
@@ -123,5 +129,8 @@ function isRepetitive(s: string): boolean {
 function normalize(value: string, maxRawLength: number): string {
   if (typeof value !== 'string') return '';
   const capped = value.length > maxRawLength ? value.slice(0, maxRawLength + 1) : value;
-  return capped.trim().replace(/\s+/g, ' '); // collapse whitespace to single spaces
+  return capped
+    .replace(/\s+/g, ' ') // collapse whitespace to single spaces
+    .replace(INVISIBLE_CHARS, '')
+    .trim();
 }

@@ -30,6 +30,7 @@ function row(label: string, value: string, first = false): string {
 
 export function emailFormTemplate({ name, email, phone, message, timestamp }: EmailTemplateData): string {
   const n = esc(name), e = esc(email), p = esc(phone);
+  const mailto = esc(`mailto:${encodeURIComponent(email).replace('%40', '@')}`);
   const msg = esc(message).replace(/\r?\n/g, '<br>');
 
   return `<!DOCTYPE html>
@@ -62,7 +63,7 @@ export function emailFormTemplate({ name, email, phone, message, timestamp }: Em
     <tr><td style="padding:22px 32px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         ${row('Meno / Name', n, true)}
-        ${row('E-mail', `<a href="mailto:${e}" style="color:#9a6039;text-decoration:underline;">${e}</a>`)}
+        ${row('E-mail', `<a href="${mailto}" style="color:#9a6039;text-decoration:underline;">${e}</a>`)}
         ${row('Telefón / Phone', `<a href="tel:${p.replace(/\s/g, '')}" style="color:#9a6039;text-decoration:none;">${p}</a>`)}
       </table>
     </td></tr>
@@ -77,7 +78,7 @@ export function emailFormTemplate({ name, email, phone, message, timestamp }: Em
     <tr><td style="padding:26px 32px 0;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
         <td align="center" bgcolor="#b4744e" style="border-radius:999px;">
-          <a href="mailto:${e}?subject=Odpove%C4%8F%20na%20Va%C5%A1u%20spr%C3%A1vu%20z%20webu%20momentkaph.sk" style="display:block;padding:14px 30px;font-family:${BODY};font-size:15px;font-weight:bold;color:#fffaf4;text-decoration:none;border-radius:999px;">Odpovedať</a>
+          <a href="${mailto}?subject=Odpove%C4%8F%20na%20Va%C5%A1u%20spr%C3%A1vu%20z%20webu%20momentkaph.sk" style="display:block;padding:14px 30px;font-family:${BODY};font-size:15px;font-weight:bold;color:#fffaf4;text-decoration:none;border-radius:999px;">Odpovedať</a>
         </td>
       </tr></table>
     </td></tr>
@@ -99,7 +100,7 @@ export function emailFormTemplate({ name, email, phone, message, timestamp }: Em
 /* ── 2. confirmation back to the sender ────────────────────── */
 
 export function approvalTemplate({ name }: ApprovalTemplateData): string {
-  const n = esc(name);
+  const greeting = isPlainName(name) ? `Ďakujem za správu, ${esc(name)}!` : 'Ďakujem za správu!';
 
   return `<!DOCTYPE html>
 <html lang="sk">
@@ -123,7 +124,7 @@ export function approvalTemplate({ name }: ApprovalTemplateData): string {
     </td></tr>
 
     <tr><td style="padding:38px 32px 0;">
-      <h1 style="margin:0;font-family:${HEAD};font-weight:normal;font-size:29px;line-height:37px;mso-line-height-rule:exactly;color:#201e1d;">Ďakujem za správu, ${n}!</h1>
+      <h1 style="margin:0;font-family:${HEAD};font-weight:normal;font-size:29px;line-height:37px;mso-line-height-rule:exactly;color:#201e1d;">${greeting}</h1>
       <p style="margin:14px 0 0;font-family:${BODY};font-size:16px;line-height:26px;mso-line-height-rule:exactly;color:#463f38;">Vašu správu som dostala a čoskoro sa Vám ozvem — zvyčajne do 24 hodín. Ak je to súrne, pokojne mi zavolajte.</p>
       <p style="margin:16px 0 0;font-family:${BODY};font-size:15px;line-height:24px;mso-line-height-rule:exactly;color:#8a7d6d;">Na túto správu, prosím, neodpovedajte — ide o automatické potvrdenie a odpovede na túto adresu nečítam. Ozvem sa Vám z mojej e-mailovej adresy.</p>
     </td></tr>
@@ -151,7 +152,16 @@ export function approvalTemplate({ name }: ApprovalTemplateData): string {
 </html>`;
 }
 
-/* ── helper ────────────────────────────────────────────────── */
+/* ── helpers ────────────────────────────────────────────────── */
+
+// The confirmation goes to an address nobody has verified, so the name is the
+// one place a stranger could put their own text in a mail from our domain. Only
+// greet with something that reads as a name: no digits, links or long phrases.
+function isPlainName(name: string): boolean {
+  return name.length <= 40
+    && /^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u.test(name)
+    && !/\.\p{L}{2,}/u.test(name); // "evil.com" — mail apps turn it into a link
+}
 
 function esc(str: string): string {
   return str

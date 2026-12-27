@@ -54,7 +54,7 @@ Malformed JSON, wrong `Content-Type`, oversized payload, validation failure, hon
 
 [src/lib/validate.ts](src/lib/validate.ts) returns a discriminated `ParseResult` (`ok` | `invalid`) rather than throwing. Each field has its own small parser that returns the normalized value and pushes errors into a shared array; `normalize()` trims, collapses whitespace, and caps raw length before validation. Spam heuristics: honeypot field `approval` must be empty, character-repetition ratio > 0.6 rejects, more than one link rejects.
 
-On success the handler sends the notification mail to the site owner, responds `200`, then fires the submitter confirmation as **fire-and-forget** (`void sendApprovalEmail(...)`) so a slow Resend call can't hold the request open. Confirmation failures are logged only, never surfaced.
+On success the handler sends the notification mail to the site owner, responds `200`, then fires the submitter confirmation as **fire-and-forget** (`void sendApprovalEmail(...)`) so a slow Resend call can't hold the request open. Confirmation failures are logged only, never surfaced. [src/lib/confirmationLimit.ts](src/lib/confirmationLimit.ts) caps confirmations at one per recipient per 24h and 20 per hour in total, and the template only greets by name when the name looks like one.
 
 All template interpolation goes through `esc()` in [src/templates/email.ts](src/templates/email.ts#L156-L163) — HTML is assembled by string concatenation, so any new interpolated value must be escaped.
 
