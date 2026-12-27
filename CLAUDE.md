@@ -42,7 +42,7 @@ The deploy pipeline ships **only the contents of `dist/`** to the server (`tar -
 [nginx/](nginx/) is versioned here and deployed alongside the app. Several limits are deliberately enforced in both places, and the two must be kept in sync:
 
 - **Gallery type allowlist** — `VALID_GALLERY_TYPES` in [src/handlers/cloudStorage.ts](src/handlers/cloudStorage.ts#L14-L17) must match the `location ~ ^/cloud_storage/(...)$` regex in [nginx/conf.d/apis.conf](nginx/conf.d/apis.conf). Adding a gallery means editing both.
-- **Body size** — nginx `client_max_body_size 4k`; app caps at `MAX_BODY_BYTES = 8 * 1024` as a second line of defense.
+- **Body size** — nginx `client_max_body_size 4k`; app caps at `MAX_BODY_BYTES = 4 * 1024` as a second line of defense.
 - **CORS** — nginx adds the headers and answers `OPTIONS` in production. The app only sets CORS headers and handles `OPTIONS` when `NODE_ENV !== 'production'` ([src/index.ts](src/index.ts#L27-L41)), so local dev works without nginx. Don't add CORS handling that runs in production.
 - **Method restriction, rate limiting, bad-bot blocking, response caching** (60d on gallery responses) all live in nginx only.
 
@@ -79,7 +79,7 @@ Push to `main` → [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) ru
 
 [scripts/deploy.sh](scripts/deploy.sh) swaps `dist/` atomically (keeping `dist.prev` for rollback), and reinstalls the PM2 config and nginx config **only when their git tree hashes change**. Bad nginx config is caught by `nginx -t` and rolled back automatically. The `.env` file lives only on the server at `/opt/momentkaph_be/.env` and is never deployed.
 
-Required env vars: `PORT`, `NODE_ENV`, `CORS_ORIGIN`, `CORS_METHODS`, `CORS_HEADERS`, `CORS_MAX_AGE`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_EMAIL_RECIPIENT`, `CLOUD_STORAGE_BUCKET_{ACCESS_KEY_ID,SECRET_KEY,REGION,PATH,HOST}`.
+Required env vars: `PORT`, `HOST` (optional, defaults to `127.0.0.1`), `NODE_ENV`, `CORS_ORIGIN`, `CORS_METHODS`, `CORS_HEADERS`, `CORS_MAX_AGE`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_EMAIL_RECIPIENT`, `CLOUD_STORAGE_BUCKET_{ACCESS_KEY_ID,SECRET_KEY,REGION,PATH,HOST}`.
 
 ## Related
 

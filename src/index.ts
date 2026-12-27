@@ -23,7 +23,7 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 const PORT = process.env.PORT!;
-const HOST = process.env.HOST!;
+const HOST = process.env.HOST || '127.0.0.1'; // never fall back to all interfaces: nginx must be the only way in
 
 const mustBeHeaders: Record<string, string> = process.env.NODE_ENV !== 'production' ? {
   'Access-Control-Allow-Origin': process.env.CORS_ORIGIN!,
@@ -42,9 +42,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   const requestId = req.headers['x-request-id'] ?? 'no-request-id';
-  const pathname = new URL(req.url ?? '/', `http://x`).pathname;
 
   try {
+    // Inside the try on purpose: new URL() throws on a malformed target, and an
+    // exception outside it becomes an unhandled rejection that ends the process.
+    const pathname = new URL(req.url ?? '/', `http://x`).pathname;
+
     const galleryMatch = pathname.match(/^\/cloud_storage\/([^/]+)$/);
     if (req.method === 'GET' && galleryMatch) {
       await cloudStorageHandler(res, galleryMatch[1], requestId.toString());
@@ -61,7 +64,7 @@ const server = http.createServer(async (req, res) => {
     res.end();
   } catch (err) {
     console.error(`[${requestId}]`, err);
-    res.writeHead(404);
+    if (!res.headersSent) res.writeHead(404);
     res.end();
   }
 });
