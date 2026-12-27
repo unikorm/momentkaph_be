@@ -5,6 +5,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Read-only unless a job asks for more (only release does).
+permissions:
+  contents: read
+
+# Actions are pinned to commits because a tag can be moved to other code, and
+# these jobs hold the deploy key and can write releases.
+
 jobs:
 
   build:
@@ -15,8 +22,8 @@ jobs:
       nginx_hash: ${{ steps.nginx_hash.outputs.value }}
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
 
@@ -45,7 +52,6 @@ jobs:
             echo "## Build summary"
             echo "- Version: \`${{ steps.version.outputs.value }}\`"
             echo "- Commit: \`${{ github.sha }}\`"
-            echo "- PR: #${{ github.event.pull_request.number }} — ${{ github.event.pull_request.title }}"
             echo "- App size: \`$(du -h BE.tar.gz | cut -f1)\`"
             echo "- nginx hash: \`${{ steps.nginx_hash.outputs.value }}\`"
             echo ""
@@ -60,7 +66,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets
           path: |
@@ -76,11 +82,11 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-assets
 
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: v${{ needs.build.outputs.version }}
           name: v${{ needs.build.outputs.version }}
@@ -98,7 +104,7 @@ jobs:
       TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
 
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-assets
 
