@@ -1,5 +1,6 @@
 import type http from 'http';
 import { sendEmail } from '../lib/resend.js';
+import { reserveConfirmation } from '../lib/confirmationLimit.js';
 import { validateContactForm, type ContactRequest } from '../lib/validate.js';
 import { approvalTemplate, emailFormTemplate } from '../templates/email.js';
 
@@ -53,6 +54,11 @@ export async function emailHandler(req: http.IncomingMessage, res: http.ServerRe
 
 // helpers
 async function sendApprovalEmail(to: string, name: string, requestId: string): Promise<void> {
+  if (!reserveConfirmation(to)) {
+    console.error(`[${requestId}] Confirmation email skipped: limit reached`);
+    return;
+  }
+
   try {
     let html = approvalTemplate({ name });
     await sendEmail({
